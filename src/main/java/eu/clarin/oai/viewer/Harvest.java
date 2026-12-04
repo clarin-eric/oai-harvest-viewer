@@ -39,6 +39,10 @@ public class Harvest {
         this.fmtsDirName = fmtsDirName;
     }
     
+    public String getFormatsDirName() {
+        return fmtsDirName;
+    }
+
     public void setOverview(Path overview) {
         this.overview = overview;
     }
@@ -57,6 +61,10 @@ public class Harvest {
             OAIVisitor visitor = new OAIVisitor(this);
             visitor.setRequestsDirName(reqsDirName);
             Files.walkFileTree(dir.resolve(reqsDirName),visitor);
+            if (visitor.isFailed()) {
+                System.err.println("FATAL: OAI parsing failed; aborting SQL generation.");
+                return false;
+            }
         } catch (IOException ex) {
             Logger.getLogger(Harvest.class.getName()).log(Level.SEVERE, null, ex);
             return false;
