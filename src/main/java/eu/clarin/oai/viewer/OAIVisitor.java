@@ -6,8 +6,11 @@
 package eu.clarin.oai.viewer;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import static java.nio.file.FileVisitResult.CONTINUE;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -21,6 +24,7 @@ public class OAIVisitor extends SimpleFileVisitor<Path> {
     protected String reqsDirName = "oai-pmh";
     protected Harvest harvest = null;
     protected int requests = 0;
+    protected boolean failed = false;
     
     public OAIVisitor(Harvest harvest) {
         this.harvest = harvest;
@@ -30,6 +34,30 @@ public class OAIVisitor extends SimpleFileVisitor<Path> {
         this.reqsDirName = reqsDirName;
     }
     
+    public boolean isFailed() {
+        return failed;
+    }
+
+    /**
+     * Check whether the file starts with an OAI-PMH or static Repository
+     * response.  Harvested files can contain HTML (e.g. Anubis challenge
+     * pages) instead of the expected XML; those are not OAI responses and
+     * must be skipped without aborting the whole harvest.
+     */
+    private boolean isOAIResponse(Path file) {
+        byte[] head = new byte[8192];
+        try (InputStream in = Files.newInputStream(file)) {
+            int n = in.read(head);
+            if (n <= 0)
+                return false;
+            String s = new String(head, 0, n, StandardCharsets.ISO_8859_1);
+            return s.contains("<OAI-PMH") || s.contains("<Repository");
+        } catch (IOException ex) {
+            System.err.println(ex);
+            return false;
+        }
+    }
+
     @Override
     public FileVisitResult preVisitDirectory(Path dir,BasicFileAttributes attr) {
         System.err.format("-- OAI Endpoint: %s%n", dir);
@@ -48,11 +76,16 @@ public class OAIVisitor extends SimpleFileVisitor<Path> {
         if (file.toString().contains("DS_Store")) {
             return CONTINUE;
         }
+        if (!isOAIResponse(file)) {
+            System.err.format("ERROR: skipping non-OAI response: %s%n", file);
+            return CONTINUE;
+        }
         System.err.format("-- OAI Request: %s%n", file);
         Path loc = harvest.getDirectory().relativize(file);
         System.out.format("INSERT INTO api.request(endpoint_harvest,location) VALUES(currval('api.endpoint_harvest_id_seq'::regclass),'%s');%n",loc);
         OAIRequest request = new OAIRequest(file,loc,requests);
-        request.getRecords();
+        if (!request.getRecords())
+            failed = true;
         requests++;
         return CONTINUE;
     }
@@ -65,6 +98,7 @@ public class OAIVisitor extends SimpleFileVisitor<Path> {
     @Override
     public FileVisitResult visitFileFailed(Path file,IOException ex) {
         System.err.println(ex);
+        failed = true;
         return CONTINUE;
     }
     

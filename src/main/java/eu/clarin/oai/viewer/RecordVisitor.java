@@ -38,6 +38,14 @@ public class RecordVisitor extends SimpleFileVisitor<Path> {
         if (file.toString().contains("DS_Store")) {
             return CONTINUE;
         }
+
+        // Only index xml files.
+        // Skip manifests such as results/map.csv and any other non-record file.
+        if (!file.getFileName().toString().toLowerCase().endsWith(".xml")) {
+            System.err.format("-- Skipping non-record file: %s%n", file);
+            return CONTINUE;
+        }
+
         if (records == 0)
             System.out.format("INSERT INTO api.\"record\"(\"metadataPrefix\",location,endpoint_name,alfanum) VALUES %n");
         else
