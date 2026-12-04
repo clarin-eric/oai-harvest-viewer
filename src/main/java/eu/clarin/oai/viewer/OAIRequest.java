@@ -42,20 +42,26 @@ public class OAIRequest {
         this.requests = requests;
     }
     
-    public void getRecords() {
+    public boolean getRecords() {
         SimpleDateFormat xsd = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX");
         xsd.setLenient(false); // be strict
         
         HashMap<String,String> records = new HashMap<>();
         String url = null;
+        boolean ok = false;
         
         XMLInputFactory2 xmlif = null;
         InputStream in = null;
         XMLStreamReader2 xmlr = null;
         try {
+            // Malformed-input workaround: stream only the first complete
+            // OAI-PMH/Repository response, ignoring trailing HTML, concatenated
+            // pages, etc.  See OAIResponseInputStream for purpose, limitations
+            // and removal instructions.
+            in = new OAIResponseInputStream(Files.newInputStream(request));
+
             xmlif = (XMLInputFactory2) XMLInputFactory2.newInstance();
             xmlif.configureForConvenience();
-            in = Files.newInputStream(request);
             xmlr = (XMLStreamReader2) xmlif.createXMLStreamReader(in);
             State state = State.START;
             int sdepth = 0;
@@ -307,18 +313,29 @@ public class OAIRequest {
                 }
                 eventType = xmlr.next();
             }
+            ok = state.equals(State.STOP);
+            if (!ok)
+                System.err.format("!ERR: %s: OAI parsing ended in state %s%n", request, state);
         } catch (Exception ex) {
             System.err.println("!ERR: "+request+": "+ex);
             ex.printStackTrace(System.err);
         } finally {
             try {
-                xmlr.close();
-                in.close();
+                if (xmlr != null)
+                    xmlr.close();
+            } catch (Exception ex) {
+                System.err.println("!ERR: "+request+": "+ex);
+                ex.printStackTrace(System.err);
+            }
+            try {
+                if (in != null)
+                    in.close();
             } catch (Exception ex) {
                 System.err.println("!ERR: "+request+": "+ex);
                 ex.printStackTrace(System.err);
             }
         }
+        return ok;
     }
     
     protected String toAlfaNum(String name) {
