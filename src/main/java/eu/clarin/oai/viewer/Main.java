@@ -57,7 +57,7 @@ public class Main {
             System.exit(0);
         }
         
-        List arg = options.nonOptionArguments();
+        List<?> arg = options.nonOptionArguments();
         if (arg.size()>1) {
             System.err.println("FTL: only one source <DIR> argument is allowed!");
             showHelp();
@@ -96,6 +96,7 @@ public class Main {
         harvest.setType(type);
         if (overview!=null)
             harvest.setOverview(Paths.get(overview));
-        harvest.crawl();
+        if (!harvest.crawl())
+            System.exit(1);
     }
 }
